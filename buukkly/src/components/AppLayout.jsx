@@ -226,6 +226,7 @@ const navItems = [
   { to: "/", label: "Dashboard" },
   { to: "/profile", label: "Profile" },
   { to: "/services", label: "Services" },
+  { to: "/availability", label: "Availability" },
   { to: "/bookings", label: "Bookings" },
 ];
 
