@@ -10,6 +10,7 @@ import ServiceBookingPage from "./pages/ServiceBookingPage";
 import CustomerBookingsPage from "./pages/CustomerBookingsPage";
 import ProviderServicesPage from "./pages/ProviderServicesPage";
 import ProviderBookingsPage from "./pages/ProviderBookingsPage";
+import ProviderAvailabilityPage from "./pages/ProviderAvailabilityPage";
 import BookingPaymentResultPage from "./pages/BookingPaymentResultPage";
 
 const readToken = (key) => { try { return Boolean(localStorage.getItem(key)); } catch { return false; } };
@@ -35,6 +36,7 @@ export default function App() {
   <Route path="/profile" element={<ProtectedRoute><ProfilePage/></ProtectedRoute>}/>
   <Route path="/services" element={<ProtectedRoute><ProviderServicesPage/></ProtectedRoute>}/>
   <Route path="/bookings" element={<ProtectedRoute><ProviderBookingsPage/></ProtectedRoute>}/>
+  <Route path="/availability" element={<ProtectedRoute><ProviderAvailabilityPage/></ProtectedRoute>}/>
   <Route path="/my-bookings" element={<ProtectedRoute><CustomerBookingsPage/></ProtectedRoute>}/>
   <Route path="/admin/login" element={<AdminLoginPage/>}/>
   <Route path="/admin/dashboard" element={<AdminProtectedRoute><AdminDashboardPage/></AdminProtectedRoute>}/>
