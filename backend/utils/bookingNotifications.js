@@ -498,7 +498,7 @@ const buildSubject = (type, businessName, recipientType) => {
   return `Your booking with ${businessName} is confirmed`;
 };
 
-const buildIntro = ({ type, serviceName, recipientType }) => {
+const buildIntro = ({ type, serviceName, recipientType, paymentStatus }) => {
   if (recipientType === 'provider') {
     if (type === 'rescheduled') return `A ${serviceName} booking has been rescheduled.`;
     if (type === 'cancelled') return `A ${serviceName} booking has been cancelled.`;
@@ -634,7 +634,7 @@ const buildBookingMessage = ({ business, service, booking, type, recipientType }
   const bookingStatus = String(booking.status || '').replace('_', ' ');
   const paymentStatus = String(booking.paymentStatus || 'not_required').replace('_', ' ');
   const amount = formatMoney(booking.amount || 0, booking.currency || 'inr');
-  const intro = buildIntro({ type, serviceName, recipientType });
+  const intro = buildIntro({ type, serviceName, recipientType, paymentStatus });
   const subject = buildSubject(type, businessName, recipientType);
   const title = recipientType === 'provider' ? 'Booking update' : 'Booking confirmation';
 

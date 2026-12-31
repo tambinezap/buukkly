@@ -659,7 +659,7 @@ import Service from "../models/Service.js";
 import User from "../models/User.js";
 import { buildCustomerCalendarUrl } from "../utils/calendarLink.js";
 import { createBookingCalendarEvent } from "../utils/googleCalendar.js";
-import { sendBookingNotification } from "../utils/bookingNotifications.js";
+import { scheduleBookingNotification } from "../utils/dispatchBookingNotification.js";
 import { requestEmailOtp, verifyEmailOtp } from "../utils/emailOtp.js";
 import { getStripe } from "../utils/stripe.js";
 import { calculatePlatformSplit } from "../utils/money.js";
