@@ -1262,25 +1262,35 @@ export const confirmPaidBooking = async ({
   const conflicts = await Booking.find({
     _id: { $ne: booking._id },
     $and: [
-      {
-        $or: [{ provider: booking.provider }, { userId: booking.userId }],
-      },
+      { $or: [{ provider: booking.provider }, { userId: booking.userId }] },
+      { $or: [{ dateKey: booking.dateKey }, { date: booking.date }] },
       {
         $or: [
-          { dateKey: booking.dateKey, status: "confirmed" },
-          { date: booking.date, status: "confirmed" },
+          { status: { $in: ["pending", "confirmed", "completed"] } },
+          { status: "pending_payment", createdAt: { $gte: new Date(Date.now() - 30 * 60 * 1000) } },
         ],
       },
     ],
-  }).select("startMinute endMinute startTime endTime");
+  }).populate("service", "timing").select("startMinute endMinute startTime endTime service");
 
-  if (
-    hasSlotConflict({
-      candidateStartMinute: booking.startMinute ?? parseHHMM(booking.startTime),
-      candidateEndMinute: booking.endMinute ?? parseHHMM(booking.endTime),
-      bookings: conflicts,
-    })
-  ) {
+  const candidate = applyBuffers(
+    {
+      start: booking.startMinute ?? parseHHMM(booking.startTime),
+      end: booking.endMinute ?? parseHHMM(booking.endTime),
+    },
+    Number(service.timing?.bufferBeforeMinutes || 0),
+    Number(service.timing?.bufferAfterMinutes || 0)
+  );
+  const blocked = conflicts.map((item) => applyBuffers(
+    {
+      start: Number.isInteger(item.startMinute) ? item.startMinute : parseHHMM(item.startTime),
+      end: Number.isInteger(item.endMinute) ? item.endMinute : parseHHMM(item.endTime),
+    },
+    Number(item.service?.timing?.bufferBeforeMinutes || 0),
+    Number(item.service?.timing?.bufferAfterMinutes || 0)
+  )).filter(Boolean);
+
+  if (!candidate || overlapsAny(candidate, blocked)) {
     const prev = booking.status;
     booking.status = "payment_failed";
     booking.paymentStatus = "failed";
