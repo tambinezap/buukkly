@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [phase-3-customer-provider]
+    branches: [phase-3-customer-provider, phase-5-manual-payments]
 
 jobs:
   backend:

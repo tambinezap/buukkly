@@ -16,7 +16,7 @@ import {
   isWithinBookingWindow,
 } from "../utils/time.js";
 import { buildSlots, applyBuffers, overlapsAny } from "../utils/overlap.js";
-import { sendBookingNotification } from "../utils/bookingNotifications.js";
+import { scheduleBookingNotification } from "../utils/dispatchBookingNotification.js";
 import {
   createBookingCalendarEvent,
   updateBookingCalendarEvent,
@@ -518,42 +518,8 @@ export const createBooking = async (req, res) => {
       throw err;
     }
 
-    // ---- Fire notifications (non-blocking) ----
-    try {
-      Booking.findById(booking._id)
-        .populate("provider", PROVIDER_POPULATE_FIELDS)
-        .then((full) => {
-          if (!full) return null;
-          return sendBookingNotification({
-            business: full.provider,
-            service: { name: full.serviceName },
-            booking: {
-              _id: full._id,
-              customerName: full.customerName,
-              customerEmail: full.customerEmail,
-              date: full.dateKey || full.date,
-              startTime: full.startTime,
-              endTime: full.endTime,
-              status: full.status,
-              paymentStatus: full.paymentStatus,
-              amount: full.amountMinor ?? full.amount,
-              currency: (full.currency || "rwf").toLowerCase(),
-              notes: full.notes,
-              customerCalendarUrl: full.customerCalendarUrl,
-            },
-            type: initialStatus === "confirmed" ? "confirmed" : "status",
-          });
-        })
-        .then(() => {
-          Booking.updateOne(
-            { _id: booking._id },
-            { $set: { "notificationsSent.created": true } }
-          ).catch(() => {});
-        })
-        .catch((e) => console.error("Booking email failed:", e?.message || e));
-    } catch (e) {
-      console.error("Notification scheduling failed:", e?.message || e);
-    }
+    // Notify the customer and this booking's provider independently.
+    scheduleBookingNotification({ bookingId: booking._id, type: "booking-created" });
 
     // ---- Fire calendar create (non-blocking, added) ----
     scheduleCalendarCreate(booking._id);
@@ -732,6 +698,14 @@ export const updateBookingStatus = async (req, res) => {
     }
     await booking.save();
 
+    if (status === "confirmed" && prev !== "confirmed") {
+      scheduleBookingNotification({ bookingId: booking._id, type: "booking-confirmed" });
+    } else if (status === "cancelled" && prev !== "cancelled") {
+      scheduleBookingNotification({ bookingId: booking._id, type: "booking-cancelled", reason });
+    } else if (status === "payment_failed") {
+      scheduleBookingNotification({ bookingId: booking._id, type: "payment-status" });
+    }
+
     // ---- Calendar integration on transition ----
     if (status === "cancelled") {
       scheduleCalendarCancel(booking._id);
@@ -747,6 +721,86 @@ export const updateBookingStatus = async (req, res) => {
 };
 
 // ==================================================================
+// PATCH /api/bookings/:id/reschedule — provider reschedules an appointment.
+export const rescheduleBooking = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { date, startTime, reason = "" } = req.body || {};
+    if (!isOid(id)) return res.status(400).json({ message: "Invalid id" });
+    if (!date || !fromDateKey(String(date))) return res.status(400).json({ message: "date must be YYYY-MM-DD" });
+    if (!startTime || !/^\d{1,2}:\d{2}$/.test(String(startTime))) return res.status(400).json({ message: "startTime must be HH:MM" });
+    const [hour, minute] = String(startTime).split(":").map(Number);
+    if (hour > 23 || minute > 59) return res.status(400).json({ message: "Invalid startTime" });
+    const startMinute = hour * 60 + minute;
+
+    const booking = await Booking.findById(id).populate("service", "timing");
+    if (!booking) return res.status(404).json({ message: "Booking not found" });
+    const userId = getUserId(req);
+    const providerId = booking.provider || booking.userId;
+    if (!userId || String(userId) !== String(providerId)) return res.status(403).json({ message: "Forbidden" });
+    if (!["pending", "confirmed"].includes(booking.status)) return res.status(400).json({ message: "Only pending or confirmed bookings can be rescheduled" });
+
+    const duration = Number(booking.service?.timing?.durationMinutes || booking.durationMinutes);
+    const endMinute = startMinute + duration;
+    if (!Number.isInteger(duration) || duration < 1 || endMinute > 1440) return res.status(400).json({ message: "Invalid appointment duration or end time" });
+    const windows = await resolveDayWindows({ service: booking.service, dateKey: String(date) });
+    if (!windows.ok || windows.isClosed) return res.status(409).json({ message: "Provider is not available on that date" });
+    if (!(windows.ranges || []).some((range) => startMinute >= range.start && endMinute <= range.end) ||
+        (windows.breaks || []).some((item) => startMinute < item.end && item.start < endMinute)) {
+      return res.status(409).json({ message: "Requested time is outside available hours" });
+    }
+    const startMs = localMinutesToUtcMs(String(date), startMinute, windows.timezone);
+    if (!isWithinBookingWindow({ startMs, minNoticeMinutes: windows.availability.minNoticeMinutes, maxAdvanceDays: windows.availability.maxAdvanceDays })) {
+      return res.status(409).json({ message: "Requested time is outside the bookable window" });
+    }
+
+    const lockToken = await acquireProviderDayLock(providerId, String(date));
+    if (!lockToken) return res.status(409).json({ message: "Another booking is being processed for this provider and date. Retry shortly." });
+    try {
+      const occupying = await Booking.find({
+        _id: { $ne: booking._id },
+        $and: [
+          { $or: [{ provider: providerId }, { userId: providerId }] },
+          { $or: [{ dateKey: String(date) }, { date: String(date) }] },
+          { status: { $in: OCCUPYING_STATUSES } },
+        ],
+      }).populate("service", "timing").select("startMinute endMinute startTime endTime service");
+      const candidate = applyBuffers(
+        { start: startMinute, end: endMinute },
+        Number(booking.service?.timing?.bufferBeforeMinutes || 0),
+        Number(booking.service?.timing?.bufferAfterMinutes || 0)
+      );
+      const blocked = occupying.map((item) => applyBuffers(
+        { start: Number.isInteger(item.startMinute) ? item.startMinute : parseHHMM(item.startTime), end: Number.isInteger(item.endMinute) ? item.endMinute : parseHHMM(item.endTime) },
+        Number(item.service?.timing?.bufferBeforeMinutes || 0),
+        Number(item.service?.timing?.bufferAfterMinutes || 0)
+      )).filter(Boolean);
+      if (!candidate || overlapsAny(candidate, blocked)) return res.status(409).json({ message: "Requested appointment overlaps another provider booking" });
+
+      const previous = `${booking.dateKey || booking.date} ${booking.startTime}`;
+      booking.date = String(date);
+      booking.dateKey = String(date);
+      booking.startMinute = startMinute;
+      booking.endMinute = endMinute;
+      booking.startTime = formatMinutes(startMinute);
+      booking.endTime = formatMinutes(endMinute);
+      booking.timezone = windows.timezone;
+      booking.isRescheduled = true;
+      booking.rescheduleCount = Number(booking.rescheduleCount || 0) + 1;
+      booking.statusHistory.push({ from: booking.status, to: booking.status, by: "provider", reason: String(reason || `Rescheduled from ${previous}`).slice(0, 500) });
+      await booking.save();
+    } finally {
+      await BookingDayLock.deleteOne({ provider: providerId, dateKey: String(date), token: lockToken }).catch(() => {});
+    }
+
+    scheduleCalendarUpdate(booking._id);
+    scheduleBookingNotification({ bookingId: booking._id, type: "booking-rescheduled", reason });
+    return res.json({ message: "Booking rescheduled", booking });
+  } catch (err) {
+    return res.status(500).json({ message: errMsg(err) });
+  }
+};
+
 // POST /api/bookings/:id/cancel   (public — customer by email)
 // ==================================================================
 export const cancelBookingAsCustomer = async (req, res) => {
@@ -782,6 +836,8 @@ export const cancelBookingAsCustomer = async (req, res) => {
       reason: String(reason || "").slice(0, 500),
     });
     await booking.save();
+
+    scheduleBookingNotification({ bookingId: booking._id, type: "booking-cancelled", reason });
 
     // ---- Calendar integration (cancel the event) ----
     scheduleCalendarCancel(booking._id);

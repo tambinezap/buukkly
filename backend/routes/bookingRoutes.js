@@ -6,6 +6,7 @@ import {
   listProviderBookings,
   lookupBooking,
   updateBookingStatus,
+  rescheduleBooking,
   cancelBookingAsCustomer,
 } from "../controllers/bookingController.js";
 
@@ -20,5 +21,6 @@ router.post("/bookings/:id/cancel", cancelBookingAsCustomer);
 router.get("/bookings", auth, listProviderBookings);
 router.get("/bookings/provider", auth, listProviderBookings);
 router.patch("/bookings/:id/status", auth, updateBookingStatus);
+router.patch("/bookings/:id/reschedule", auth, rescheduleBooking);
 
 export default router;

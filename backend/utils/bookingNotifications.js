@@ -105,27 +105,39 @@
 
 // const buildSubject = (type, businessName, recipientType) => {
 //   if (recipientType === 'provider') {
-//     if (type === 'rescheduled') return `Booking rescheduled: ${businessName}`;
+//     if (type === 'created') return `New booking received: ${businessName}`;
+    if (type === 'confirmed') return `Booking confirmed: ${businessName}`;
+    if (type === 'payment') return `Payment status updated: ${businessName}`;
+    if (type === 'rescheduled') return `Booking rescheduled: ${businessName}`;
 //     if (type === 'cancelled') return `Booking cancelled: ${businessName}`;
 //     if (type === 'status') return `Booking status updated: ${businessName}`;
 //     return `New booking received: ${businessName}`;
 //   }
 
-//   if (type === 'rescheduled') return `Your booking with ${businessName} was rescheduled`;
+//   if (type === 'created') return `We received your booking with ${businessName}`;
+  if (type === 'confirmed') return `Your booking with ${businessName} is confirmed`;
+  if (type === 'payment') return `Payment update for your booking with ${businessName}`;
+  if (type === 'rescheduled') return `Your booking with ${businessName} was rescheduled`;
 //   if (type === 'cancelled') return `Your booking with ${businessName} was cancelled`;
 //   if (type === 'status') return `Your booking with ${businessName} was updated`;
 //   return `Your booking with ${businessName} is confirmed`;
 // };
 
-// const buildIntro = ({ type, serviceName, recipientType }) => {
+// const buildIntro = ({ type, serviceName, recipientType, paymentStatus }) => {
 //   if (recipientType === 'provider') {
-//     if (type === 'rescheduled') return `A ${serviceName} booking has been rescheduled.`;
+//     if (type === 'created') return `A new ${serviceName} booking has been received.`;
+    if (type === 'confirmed') return `A ${serviceName} booking has been confirmed.`;
+    if (type === 'payment') return `The payment status for a ${serviceName} booking changed to ${paymentStatus}.`;
+    if (type === 'rescheduled') return `A ${serviceName} booking has been rescheduled.`;
 //     if (type === 'cancelled') return `A ${serviceName} booking has been cancelled.`;
 //     if (type === 'status') return `A ${serviceName} booking status was updated.`;
 //     return `You received a new ${serviceName} booking.`;
 //   }
 
-//   if (type === 'rescheduled') return `Your ${serviceName} booking has been rescheduled.`;
+//   if (type === 'created') return `We received your ${serviceName} booking request.`;
+  if (type === 'confirmed') return `Your ${serviceName} booking is confirmed.`;
+  if (type === 'payment') return `The payment status for your ${serviceName} booking changed to ${paymentStatus}.`;
+  if (type === 'rescheduled') return `Your ${serviceName} booking has been rescheduled.`;
 //   if (type === 'cancelled') return `Your ${serviceName} booking has been cancelled.`;
 //   if (type === 'status') return `Your ${serviceName} booking was updated.`;
 //   return `Your ${serviceName} booking is confirmed.`;
@@ -248,9 +260,9 @@
 //   const bookingStatus = String(booking.status || '').replace('_', ' ');
 //   const paymentStatus = String(booking.paymentStatus || 'not_required').replace('_', ' ');
 //   const amount = formatMoney(booking.amount || 0, booking.currency || 'inr');
-//   const intro = buildIntro({ type, serviceName, recipientType });
+//   const intro = buildIntro({ type, serviceName, recipientType, paymentStatus });
 //   const subject = buildSubject(type, businessName, recipientType);
-//   const title = recipientType === 'provider' ? 'Booking update' : 'Booking confirmation';
+//   const title = type === 'payment' ? 'Payment status update' : type === 'created' ? 'Booking received' : type === 'rescheduled' ? 'Booking rescheduled' : type === 'cancelled' ? 'Booking cancelled' : recipientType === 'provider' ? 'Booking update' : 'Booking confirmation';
 
 //   const rows = [
 //     { label: 'Business', value: businessName },
@@ -269,6 +281,7 @@
 //     '',
 //     ...rows.map((row) => `${row.label}: ${row.value}`),
 //     booking.notes ? `Notes: ${booking.notes}` : '',
+    booking.notificationReason ? `Reason: ${booking.notificationReason}` : '',
 //     booking.customerCalendarUrl ? `Calendar link: ${booking.customerCalendarUrl}` : '',
 //     '',
 //     recipientType === 'provider'
@@ -282,7 +295,7 @@
 //     intro,
 //     rows,
 //     accent: business.brandAccent || '#7D57F5',
-//     notes: booking.notes,
+//     notes: [booking.notes, booking.notificationReason ? `Reason: ${booking.notificationReason}` : ""].filter(Boolean).join(" | "),
 //     calendarUrl: recipientType === 'customer' ? booking.customerCalendarUrl : '',
 //     footer: recipientType === 'provider'
 //       ? 'This notification was sent by Buukkly because a customer booked through your booking page.'
@@ -441,11 +454,15 @@ export const getEmailConfigStatus = () => {
   };
 };
 
-const formatMoney = (amount = 0, currency = 'inr') => {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: currency.toUpperCase(),
-  }).format(amount / 100);
+const formatMoney = (amount = 0, currency = 'rwf') => {
+  const code = String(currency || "rwf").toUpperCase();
+  const zeroDecimalCurrencies = new Set(["RWF", "UGX", "JPY"]);
+  const value = zeroDecimalCurrencies.has(code) ? Number(amount || 0) : Number(amount || 0) / 100;
+  return new Intl.NumberFormat("en-RW", {
+    style: "currency",
+    currency: code,
+    maximumFractionDigits: zeroDecimalCurrencies.has(code) ? 0 : 2,
+  }).format(value);
 };
 
 const formatDateTime = (booking, timezone = 'Asia/Kolkata') => {
@@ -468,30 +485,42 @@ const escapeHtml = (value = '') => {
 };
 
 const buildSubject = (type, businessName, recipientType) => {
-  if (recipientType === 'provider') {
-    if (type === 'rescheduled') return `Booking rescheduled: ${businessName}`;
-    if (type === 'cancelled') return `Booking cancelled: ${businessName}`;
-    if (type === 'status') return `Booking status updated: ${businessName}`;
-    return `New booking received: ${businessName}`;
+  if (recipientType === "provider") {
+    if (type === "created") return `New booking received: ${businessName}`;
+    if (type === "confirmed") return `Booking confirmed: ${businessName}`;
+    if (type === "rescheduled") return `Booking rescheduled: ${businessName}`;
+    if (type === "cancelled") return `Booking cancelled: ${businessName}`;
+    if (type === "payment") return `Payment status updated: ${businessName}`;
+    if (type === "status") return `Booking status updated: ${businessName}`;
+    return `Booking update: ${businessName}`;
   }
 
-  if (type === 'rescheduled') return `Your booking with ${businessName} was rescheduled`;
-  if (type === 'cancelled') return `Your booking with ${businessName} was cancelled`;
-  if (type === 'status') return `Your booking with ${businessName} was updated`;
-  return `Your booking with ${businessName} is confirmed`;
+  if (type === "created") return `We received your booking with ${businessName}`;
+  if (type === "confirmed") return `Your booking with ${businessName} is confirmed`;
+  if (type === "rescheduled") return `Your booking with ${businessName} was rescheduled`;
+  if (type === "cancelled") return `Your booking with ${businessName} was cancelled`;
+  if (type === "payment") return `Payment update for your booking with ${businessName}`;
+  if (type === "status") return `Your booking with ${businessName} was updated`;
+  return `Your booking with ${businessName} was updated`;
 };
 
-const buildIntro = ({ type, serviceName, recipientType }) => {
-  if (recipientType === 'provider') {
-    if (type === 'rescheduled') return `A ${serviceName} booking has been rescheduled.`;
-    if (type === 'cancelled') return `A ${serviceName} booking has been cancelled.`;
-    if (type === 'status') return `A ${serviceName} booking status was updated.`;
+const buildIntro = ({ type, serviceName, recipientType, paymentStatus }) => {
+  if (recipientType === "provider") {
+    if (type === "created") return `A new ${serviceName} booking has been received.`;
+    if (type === "confirmed") return `A ${serviceName} booking has been confirmed.`;
+    if (type === "rescheduled") return `A ${serviceName} booking has been rescheduled.`;
+    if (type === "cancelled") return `A ${serviceName} booking has been cancelled.`;
+    if (type === "payment") return `The payment status for a ${serviceName} booking changed to ${paymentStatus}.`;
+    if (type === "status") return `A ${serviceName} booking status was updated.`;
     return `You received a new ${serviceName} booking.`;
   }
 
-  if (type === 'rescheduled') return `Your ${serviceName} booking has been rescheduled.`;
-  if (type === 'cancelled') return `Your ${serviceName} booking has been cancelled.`;
-  if (type === 'status') return `Your ${serviceName} booking was updated.`;
+  if (type === "created") return `We received your ${serviceName} booking request.`;
+  if (type === "confirmed") return `Your ${serviceName} booking is confirmed.`;
+  if (type === "rescheduled") return `Your ${serviceName} booking has been rescheduled.`;
+  if (type === "cancelled") return `Your ${serviceName} booking has been cancelled.`;
+  if (type === "payment") return `The payment status for your ${serviceName} booking changed to ${paymentStatus}.`;
+  if (type === "status") return `Your ${serviceName} booking was updated.`;
   return `Your ${serviceName} booking is confirmed.`;
 };
 
@@ -617,7 +646,7 @@ const buildBookingMessage = ({ business, service, booking, type, recipientType }
   const bookingStatus = String(booking.status || '').replace('_', ' ');
   const paymentStatus = String(booking.paymentStatus || 'not_required').replace('_', ' ');
   const amount = formatMoney(booking.amount || 0, booking.currency || 'inr');
-  const intro = buildIntro({ type, serviceName, recipientType });
+  const intro = buildIntro({ type, serviceName, recipientType, paymentStatus });
   const subject = buildSubject(type, businessName, recipientType);
   const title = recipientType === 'provider' ? 'Booking update' : 'Booking confirmation';
 

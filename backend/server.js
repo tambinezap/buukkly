@@ -15,6 +15,7 @@ import adminRoutes from "./routes/adminRoutes.js";
 import publicServiceRoutes from "./routes/publicServiceRoutes.js";
 import publicBookingRoutes from "./routes/publicBookingRoutes.js";
 import customerRoutes from "./routes/customerRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
 
 const PORT = process.env.PORT || 5000;
 const app = express();
@@ -41,6 +42,7 @@ app.use("/api/customer", customerRoutes);
 app.use("/api/services", serviceRoutes);
 app.use("/api/integrations", integrationRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/notifications", notificationRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/public", publicBookingRoutes);
 app.use("/api/public", publicServiceRoutes);

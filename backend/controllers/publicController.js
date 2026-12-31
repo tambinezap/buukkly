@@ -6,7 +6,7 @@
 //   buildCustomerCalendarUrl,
 // } from "../utils/calendarLink.js";
 // import { createBookingCalendarEvent } from "../utils/googleCalendar.js";
-// import { sendBookingNotification } from "../utils/bookingNotifications.js";
+// import { scheduleBookingNotification } from "../utils/dispatchBookingNotification.js";
 // import { requestEmailOtp, verifyEmailOtp } from "../utils/emailOtp.js";
 // import { generateSlots } from "../utils/slotGenerator.js";
 // import { getStripe } from "../utils/stripe.js";
@@ -659,7 +659,7 @@ import Service from "../models/Service.js";
 import User from "../models/User.js";
 import { buildCustomerCalendarUrl } from "../utils/calendarLink.js";
 import { createBookingCalendarEvent } from "../utils/googleCalendar.js";
-import { sendBookingNotification } from "../utils/bookingNotifications.js";
+import { scheduleBookingNotification } from "../utils/dispatchBookingNotification.js";
 import { requestEmailOtp, verifyEmailOtp } from "../utils/emailOtp.js";
 import { getStripe } from "../utils/stripe.js";
 import { calculatePlatformSplit } from "../utils/money.js";
@@ -1138,6 +1138,8 @@ export const createPublicBooking = async (req, res) => {
       console.error("OTP consume failed (booking created):", e?.message || e)
     );
 
+    scheduleBookingNotification({ bookingId: booking._id, type: "booking-created" });
+
     // ---- Free booking → calendar + email immediately ----
     if (!isPaid) {
       try {
@@ -1158,27 +1160,7 @@ export const createPublicBooking = async (req, res) => {
         );
       }
 
-      sendBookingNotification({
-        business,
-        service,
-        booking: {
-          _id: booking._id,
-          customerName: booking.customerName,
-          customerEmail: booking.customerEmail,
-          date: booking.dateKey || booking.date,
-          startTime: booking.startTime,
-          endTime: booking.endTime,
-          status: booking.status,
-          paymentStatus: booking.paymentStatus,
-          amount: booking.amountMinor ?? booking.amount,
-          currency: booking.currency,
-          notes: booking.notes,
-          customerCalendarUrl: booking.customerCalendarUrl,
-        },
-        type: "confirmed",
-      }).catch((e) =>
-        console.error("Booking email failed:", e?.message || e)
-      );
+      scheduleBookingNotification({ bookingId: booking._id, type: "booking-confirmed" });
 
       // ✅ FIX: return a safe projection, not the raw Mongoose doc
       return res.status(201).json({
@@ -1312,6 +1294,7 @@ export const confirmPaidBooking = async ({
       reason: "Slot taken between payment start and confirmation",
     });
     await booking.save();
+    scheduleBookingNotification({ bookingId: booking._id, type: "payment-status", reason: "Payment was received but the appointment slot was no longer available." });
     throw new Error(
       "This slot is no longer available. No booking was created."
     );
@@ -1362,26 +1345,8 @@ export const confirmPaidBooking = async ({
     description: `Booking payment from ${booking.customerName || "Customer"}`,
   }).catch((e) => console.error("Payout txn failed:", e?.message || e));
 
-  // Email
-  sendBookingNotification({
-    business,
-    service,
-    booking: {
-      _id: booking._id,
-      customerName: booking.customerName,
-      customerEmail: booking.customerEmail,
-      date: booking.dateKey || booking.date,
-      startTime: booking.startTime,
-      endTime: booking.endTime,
-      status: booking.status,
-      paymentStatus: booking.paymentStatus,
-      amount: booking.amountMinor ?? booking.amount,
-      currency: booking.currency,
-      notes: booking.notes,
-      customerCalendarUrl: booking.customerCalendarUrl,
-    },
-    type: "confirmed",
-  }).catch((e) => console.error("Booking email failed:", e?.message || e));
+  scheduleBookingNotification({ bookingId: booking._id, type: "payment-status" });
+  scheduleBookingNotification({ bookingId: booking._id, type: "booking-confirmed" });
 
   return booking;
   } finally {
@@ -1451,6 +1416,7 @@ export const getBookingStatus = async (req, res) => {
           reason: `Stripe session payment_status: ${session.payment_status}`,
         });
         await booking.save();
+        scheduleBookingNotification({ bookingId: booking._id, type: "payment-status", reason: "Payment was not completed." });
         return res.status(402).json({
           message: "Payment was not successful. No booking was created.",
           booking: toPublicBookingResponse(booking),
@@ -1546,6 +1512,7 @@ export const cancelPublicBookingPayment = async (req, res) => {
       reason: "Checkout cancelled",
     });
     await booking.save();
+    scheduleBookingNotification({ bookingId: booking._id, type: "payment-status", reason: "Checkout cancelled." });
 
     return res.json({
       message: "Payment was not completed. No booking was created.",
