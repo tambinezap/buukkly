@@ -8,8 +8,6 @@
 // const navItems = [
 //   { to: "/explore", label: "Marketplace" },
 //   { to: "/my-bookings", label: "My bookings" },
-  { to: "/notifications", label: "Notifications" },
-  { to: "/notifications", label: "Notifications" },
 //   { to: "/calendar", label: "Calendar" },
 //   { to: "/", label: "Dashboard" },
 //   { to: "/profile", label: "Profile" },
@@ -226,6 +224,7 @@ import { appLayoutStyles as s } from "../assets/dummyStyles";
 const navItems = [
   { to: "/explore", label: "Marketplace" },
   { to: "/my-bookings", label: "My bookings" },
+  { to: "/notifications", label: "Notifications" },
   { to: "/", label: "Dashboard" },
   { to: "/profile", label: "Profile" },
   { to: "/services", label: "Services" },
