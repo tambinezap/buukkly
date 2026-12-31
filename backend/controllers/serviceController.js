@@ -976,9 +976,11 @@ export const addServiceMedia = async (req, res) => {
     }
 
     const { url, thumbnailUrl, altText, isCover, sortOrder } = req.body || {};
-    if (typeof url !== "string" || !url.trim()) {
-      return res.status(400).json({ message: "url is required" });
-    }
+    if (typeof url !== "string" || !url.trim()) return res.status(400).json({ message: "An image file is required" });
+    const imageData = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(url);
+    const secureUrl = /^https:\/\/[^\s]+$/i.test(url);
+    if (!imageData && !secureUrl) return res.status(400).json({ message: "Upload a PNG, JPG or WebP image" });
+    if (imageData && url.length > 4200000) return res.status(413).json({ message: "Each image must be 3 MB or smaller" });
 
     const service = await Service.findOne({
       _id: req.params.id,

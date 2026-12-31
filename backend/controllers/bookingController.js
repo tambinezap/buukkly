@@ -74,18 +74,11 @@ const computePayout = (amountMinor) => {
 // Resolve day windows
 // ------------------------------------------------------------------
 const resolveDayWindows = async ({ service, dateKey }) => {
-  const availability = await ServiceAvailability.findOne({
-    service: service._id,
-  });
-  if (!availability) {
-    return {
-      ok: false,
-      code: 400,
-      reason: "This service has no availability configured yet",
-    };
-  }
-
-  const timezone = availability.timezone || "Africa/Kigali";
+  const availability = await ServiceAvailability.findOne({ service: service._id });
+  // Default marketplace availability: open all day, every day, until booked
+  // or explicitly closed by the provider.
+  const effectiveAvailability = availability || { timezone: "Africa/Kigali", slotMinutes: 15, minNoticeMinutes: 0, maxAdvanceDays: 90 };
+  const timezone = effectiveAvailability.timezone || "Africa/Kigali";
   const dow = dayOfWeekFor(dateKey, timezone);
 
   const override = await ServiceAvailabilityOverride.findOne({
@@ -96,7 +89,7 @@ const resolveDayWindows = async ({ service, dateKey }) => {
   if (override) {
     return {
       ok: true,
-      availability,
+      availability: effectiveAvailability,
       timezone,
       isClosed: Boolean(override.isClosed),
       ranges: override.isClosed ? [] : override.ranges || [],
@@ -104,11 +97,13 @@ const resolveDayWindows = async ({ service, dateKey }) => {
     };
   }
 
+  if (!availability) return { ok: true, availability: effectiveAvailability, timezone, isClosed: false, ranges: [{ start: 0, end: 1440 }], breaks: [] };
+
   const day = availability.weekly.find((d) => d.dayOfWeek === dow);
   if (!day || !day.isOpen) {
     return {
       ok: true,
-      availability,
+      availability: effectiveAvailability,
       timezone,
       isClosed: true,
       ranges: [],
@@ -118,7 +113,7 @@ const resolveDayWindows = async ({ service, dateKey }) => {
 
   return {
     ok: true,
-    availability,
+    availability: effectiveAvailability,
     timezone,
     isClosed: false,
     ranges: day.ranges || [],
