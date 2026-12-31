@@ -32,8 +32,12 @@ export default function ExploreServicesPage() {
 
   useEffect(()=>{
     let alive=true;
+    const requestId=++requestRef.current;
     client.get("/public/categories").then(({data})=>{if(alive)setCategories(data.categories||[]);}).catch(()=>{});
-    loadServices({search:"",categorySlug:"",sortBy:"recent",page:1});
+    client.get("/public/services",{params:{limit:24,page:1,sort:"recent"}})
+      .then(({data})=>{if(alive&&requestId===requestRef.current){setServices(data.services||[]);setPagination(data.pagination||{page:1,pages:1,total:(data.services||[]).length});}})
+      .catch(err=>{if(alive)setError(err.response?.data?.message||"Could not load services. Please try again.");})
+      .finally(()=>{if(alive)setLoading(false);});
     return()=>{alive=false;requestRef.current+=1;};
   },[]);
 
