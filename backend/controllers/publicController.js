@@ -697,7 +697,7 @@ const localMinutesToUtcMs = (dateKey, minutes, timezone) => {
   const naive = Date.parse(`${dateKey}T${String(hour).padStart(2,"0")}:${String(minute).padStart(2,"0")}:00.000Z`);
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hour12: false,
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).formatToParts(new Date(naive));
   const get = (type) => parts.find((part) => part.type === type)?.value;
   const offsetMinutes = Number(get("hour") || 0) * 60 + Number(get("minute") || 0) - minutes;
