@@ -14,6 +14,7 @@ import paymentRoutes from "./routes/paymentRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import publicServiceRoutes from "./routes/publicServiceRoutes.js";
 import publicBookingRoutes from "./routes/publicBookingRoutes.js";
+import customerRoutes from "./routes/customerRoutes.js";
 
 const PORT = process.env.PORT || 5000;
 const app = express();
@@ -36,6 +37,7 @@ app.get("/", (req, res) => {
 
 // Specific prefixes — must come BEFORE the catch-all `/api` mounts
 app.use("/api/auth", authRoutes);
+app.use("/api/customer", customerRoutes);
 app.use("/api/services", serviceRoutes);
 app.use("/api/integrations", integrationRoutes);
 app.use("/api/payments", paymentRoutes);
