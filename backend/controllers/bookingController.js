@@ -248,16 +248,30 @@ export const getSlots = async (req, res) => {
       return res.json({ date: String(date), slots: [], reason: "closed" });
     }
 
-    const bookings = await loadOccupyingBookings(service._id, String(date));
+    // Availability is provider-wide: a booking for another service by the
+    // same provider must also block overlapping time.
+    const bookings = await Booking.find({
+      $and: [
+        { $or: [{ provider: service.owner }, { userId: service.owner }] },
+        { $or: [{ dateKey: String(date) }, { date: String(date) }] },
+        {
+          $or: [
+            { status: { $in: ["pending", "confirmed", "completed"] } },
+            {
+              status: "pending_payment",
+              createdAt: { $gte: new Date(Date.now() - 30 * 60 * 1000) },
+            },
+          ],
+        },
+      ],
+    }).populate("service", "timing").select("startMinute endMinute status service");
 
     const bufferedBookings = bookings
-      .map((b) =>
-        applyBuffers(
-          { start: b.startMinute, end: b.endMinute },
-          service.timing.bufferBeforeMinutes,
-          service.timing.bufferAfterMinutes
-        )
-      )
+      .map((b) => applyBuffers(
+        { start: b.startMinute, end: b.endMinute },
+        Number(b.service?.timing?.bufferBeforeMinutes || 0),
+        Number(b.service?.timing?.bufferAfterMinutes || 0)
+      ))
       .filter(Boolean);
 
     const rawSlots = buildSlots({
@@ -266,6 +280,13 @@ export const getSlots = async (req, res) => {
       durationMinutes: service.timing.durationMinutes,
       slotMinutes: windows.availability.slotMinutes,
       booked: bufferedBookings,
+    }).filter((slot) => {
+      const candidate = applyBuffers(
+        { start: slot.start, end: slot.end },
+        Number(service.timing.bufferBeforeMinutes || 0),
+        Number(service.timing.bufferAfterMinutes || 0)
+      );
+      return candidate && !overlapsAny(candidate, bufferedBookings);
     });
 
     const now = Date.now();
