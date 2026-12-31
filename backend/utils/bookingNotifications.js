@@ -454,11 +454,15 @@ export const getEmailConfigStatus = () => {
   };
 };
 
-const formatMoney = (amount = 0, currency = 'inr') => {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: currency.toUpperCase(),
-  }).format(amount / 100);
+const formatMoney = (amount = 0, currency = 'rwf') => {
+  const code = String(currency || "rwf").toUpperCase();
+  const zeroDecimalCurrencies = new Set(["RWF", "UGX", "JPY"]);
+  const value = zeroDecimalCurrencies.has(code) ? Number(amount || 0) : Number(amount || 0) / 100;
+  return new Intl.NumberFormat("en-RW", {
+    style: "currency",
+    currency: code,
+    maximumFractionDigits: zeroDecimalCurrencies.has(code) ? 0 : 2,
+  }).format(value);
 };
 
 const formatDateTime = (booking, timezone = 'Asia/Kolkata') => {

@@ -728,7 +728,7 @@ export const rescheduleBooking = async (req, res) => {
     const { date, startTime, reason = "" } = req.body || {};
     if (!isOid(id)) return res.status(400).json({ message: "Invalid id" });
     if (!date || !fromDateKey(String(date))) return res.status(400).json({ message: "date must be YYYY-MM-DD" });
-    if (!startTime || !/^\\d{1,2}:\\d{2}$/.test(String(startTime))) return res.status(400).json({ message: "startTime must be HH:MM" });
+    if (!startTime || !/^\d{1,2}:\d{2}$/.test(String(startTime))) return res.status(400).json({ message: "startTime must be HH:MM" });
     const [hour, minute] = String(startTime).split(":").map(Number);
     if (hour > 23 || minute > 59) return res.status(400).json({ message: "Invalid startTime" });
     const startMinute = hour * 60 + minute;
