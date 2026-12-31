@@ -15,7 +15,13 @@
 
 // // ---- OTP ----
 // router.post("/bookings/otp/request", requestPublicBookingOtp);
-// router.post("/bookings/otp/verify", verifyPublicBookingOtp);
+// const BOOKING_OTP_VERIFY_LIMIT = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyFn: (req) => `booking-otp-verify:${String(req.body?.customerEmail || "").toLowerCase().trim()}:${req.ip}`,
+});
+
+router.post("/bookings/otp/verify", BOOKING_OTP_VERIFY_LIMIT, verifyPublicBookingOtp);
 
 // // ---- Booking + payment ----
 // router.post("/businesses/:slug/bookings", createPublicBooking);
@@ -40,7 +46,7 @@ const router = Router();
 const BOOKING_OTP_LIMIT = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
-  keyGenerator: (req) => {
+  keyFn: (req) => {
     const email = String(req.body?.customerEmail || "")
       .toLowerCase()
       .trim();
@@ -52,14 +58,14 @@ const BOOKING_OTP_LIMIT = rateLimit({
 const BOOKING_CREATE_LIMIT = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
-  keyGenerator: (req) => `booking-create:${req.ip}`,
+  keyFn: (req) => `booking-create:${req.ip}`,
 });
 
 // Per-IP limit for public business view (blocks scraping at scale)
 const PUBLIC_VIEW_LIMIT = rateLimit({
   windowMs: 60 * 1000,
   max: 120,
-  keyGenerator: (req) => `public-view:${req.ip}`,
+  keyFn: (req) => `public-view:${req.ip}`,
 });
 
 router.get("/businesses/:slug", PUBLIC_VIEW_LIMIT, getPublicBusiness);
