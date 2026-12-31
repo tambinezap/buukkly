@@ -221,12 +221,12 @@ import logo from "../assets/logo.png";
 import { appLayoutStyles as s } from "../assets/dummyStyles";
 
 const navItems = [
+  { to: "/explore", label: "Marketplace" },
+  { to: "/my-bookings", label: "My bookings" },
   { to: "/", label: "Dashboard" },
   { to: "/profile", label: "Profile" },
   { to: "/services", label: "Services" },
-  { to: "/availability", label: "Availability" },
   { to: "/bookings", label: "Bookings" },
-  { to: "/payments", label: "Payments" },
 ];
 
 export default function AppLayout({ children }) {
