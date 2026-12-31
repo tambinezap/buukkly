@@ -355,6 +355,6 @@ export const buildDefaultWeekly = () =>
   Array.from({ length: 7 }, (_, dayOfWeek) => ({
     dayOfWeek,
     isOpen: true,
-    ranges: [{ start: 0, end: 1440 }],
+    ranges: [{ start: 0, end: 1439 }],
     breaks: [],
   }));
