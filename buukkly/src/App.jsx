@@ -10,6 +10,7 @@ import ServiceBookingPage from "./pages/ServiceBookingPage";
 import CustomerBookingsPage from "./pages/CustomerBookingsPage";
 import ProviderServicesPage from "./pages/ProviderServicesPage";
 import ProviderBookingsPage from "./pages/ProviderBookingsPage";
+import BookingPaymentResultPage from "./pages/BookingPaymentResultPage";
 
 const readToken = (key) => { try { return Boolean(localStorage.getItem(key)); } catch { return false; } };
 const ProtectedRoute = ({ children }) => {
@@ -26,6 +27,8 @@ export default function App() {
  return <ToastProvider><Routes>
   <Route path="/explore" element={<ExploreServicesPage/>}/>
   <Route path="/services/view/:id" element={<ServiceBookingPage/>}/>
+  <Route path="/booking/success" element={<BookingPaymentResultPage/>}/>
+  <Route path="/booking/cancelled" element={<BookingPaymentResultPage cancelled/>}/>
   <Route path="/login" element={<PublicOnlyRoute><AuthPage/></PublicOnlyRoute>}/>
   <Route path="/" element={<ProtectedRoute><DashboardPage/></ProtectedRoute>}/>
   <Route path="/dashboard" element={<ProtectedRoute><DashboardPage/></ProtectedRoute>}/>
