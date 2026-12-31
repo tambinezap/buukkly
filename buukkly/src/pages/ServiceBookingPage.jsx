@@ -14,7 +14,7 @@ export default function ServiceBookingPage(){
  useEffect(()=>{
   let alive=true;
   client.get(`/public/services/${encodeURIComponent(id)}`).then(({data})=>{if(alive)setService(data.service);}).catch(e=>setError(e.response?.data?.message||"Service not found.")).finally(()=>{if(alive)setLoading(false);});
-  if(localStorage.getItem("token"))client.get("/auth/me").then(({data})=>{if(alive)setProfile(p=>({...p,name:data.user?.name||"",email:data.user?.email||""));}).catch(()=>{});
+  if(localStorage.getItem("token"))client.get("/auth/me").then(({data})=>{if(alive)setProfile(p=>({...p,name:data.user?.name||"",email:data.user?.email||""}));}).catch(()=>{});
   return()=>{alive=false;};
  },[id]);
  useEffect(()=>{if(!date||!service?._id){setSlots([]);setStartTime("");return;}let alive=true;setSlots([]);setStartTime("");setSlotsLoading(true);setError("");client.get(`/services/${service._id}/slots`,{params:{date}}).then(({data})=>{if(alive)setSlots(data.slots||[]);}).catch(e=>{if(alive){setSlots([]);setError(e.response?.data?.message||"Could not load available times.");}}).finally(()=>{if(alive)setSlotsLoading(false);});return()=>{alive=false;};},[date,service?._id]);
