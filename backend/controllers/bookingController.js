@@ -16,7 +16,7 @@ import {
   isWithinBookingWindow,
 } from "../utils/time.js";
 import { buildSlots, applyBuffers, overlapsAny } from "../utils/overlap.js";
-import { sendBookingNotification } from "../utils/bookingNotifications.js";
+import { scheduleBookingNotification } from "../utils/dispatchBookingNotification.js";
 import {
   createBookingCalendarEvent,
   updateBookingCalendarEvent,
@@ -518,42 +518,8 @@ export const createBooking = async (req, res) => {
       throw err;
     }
 
-    // ---- Fire notifications (non-blocking) ----
-    try {
-      Booking.findById(booking._id)
-        .populate("provider", PROVIDER_POPULATE_FIELDS)
-        .then((full) => {
-          if (!full) return null;
-          return sendBookingNotification({
-            business: full.provider,
-            service: { name: full.serviceName },
-            booking: {
-              _id: full._id,
-              customerName: full.customerName,
-              customerEmail: full.customerEmail,
-              date: full.dateKey || full.date,
-              startTime: full.startTime,
-              endTime: full.endTime,
-              status: full.status,
-              paymentStatus: full.paymentStatus,
-              amount: full.amountMinor ?? full.amount,
-              currency: (full.currency || "rwf").toLowerCase(),
-              notes: full.notes,
-              customerCalendarUrl: full.customerCalendarUrl,
-            },
-            type: initialStatus === "confirmed" ? "confirmed" : "status",
-          });
-        })
-        .then(() => {
-          Booking.updateOne(
-            { _id: booking._id },
-            { $set: { "notificationsSent.created": true } }
-          ).catch(() => {});
-        })
-        .catch((e) => console.error("Booking email failed:", e?.message || e));
-    } catch (e) {
-      console.error("Notification scheduling failed:", e?.message || e);
-    }
+    // Notify the customer and this booking's provider independently.
+    scheduleBookingNotification({ bookingId: booking._id, type: "booking-created" });
 
     // ---- Fire calendar create (non-blocking, added) ----
     scheduleCalendarCreate(booking._id);
@@ -732,6 +698,14 @@ export const updateBookingStatus = async (req, res) => {
     }
     await booking.save();
 
+    if (status === "confirmed" && prev !== "confirmed") {
+      scheduleBookingNotification({ bookingId: booking._id, type: "booking-confirmed" });
+    } else if (status === "cancelled" && prev !== "cancelled") {
+      scheduleBookingNotification({ bookingId: booking._id, type: "booking-cancelled", reason });
+    } else if (status === "payment_failed") {
+      scheduleBookingNotification({ bookingId: booking._id, type: "payment-status" });
+    }
+
     // ---- Calendar integration on transition ----
     if (status === "cancelled") {
       scheduleCalendarCancel(booking._id);
@@ -782,6 +756,8 @@ export const cancelBookingAsCustomer = async (req, res) => {
       reason: String(reason || "").slice(0, 500),
     });
     await booking.save();
+
+    scheduleBookingNotification({ bookingId: booking._id, type: "booking-cancelled", reason });
 
     // ---- Calendar integration (cancel the event) ----
     scheduleCalendarCancel(booking._id);
