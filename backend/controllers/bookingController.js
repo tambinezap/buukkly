@@ -10,6 +10,7 @@ import {
   dayOfWeekFor,
   formatMinutes,
   fromDateKey,
+  parseHHMM,
   isWithinBookingWindow,
 } from "../utils/time.js";
 import { buildSlots, applyBuffers, overlapsAny } from "../utils/overlap.js";
@@ -264,11 +265,11 @@ export const getSlots = async (req, res) => {
           ],
         },
       ],
-    }).populate("service", "timing").select("startMinute endMinute status service");
+    }).populate("service", "timing").select("startMinute endMinute startTime endTime status service");
 
     const bufferedBookings = bookings
       .map((b) => applyBuffers(
-        { start: b.startMinute, end: b.endMinute },
+        { start: Number.isInteger(b.startMinute) ? b.startMinute : parseHHMM(b.startTime), end: Number.isInteger(b.endMinute) ? b.endMinute : parseHHMM(b.endTime) },
         Number(b.service?.timing?.bufferBeforeMinutes || 0),
         Number(b.service?.timing?.bufferAfterMinutes || 0)
       ))
