@@ -1256,6 +1256,16 @@ export const confirmPaidBooking = async ({
     return booking;
   }
 
+  const lockDateKey = booking.dateKey || booking.date;
+  const lockProviderId = booking.provider || booking.userId;
+  const lockToken = await acquireBookingDayLock(lockProviderId, lockDateKey);
+  if (!lockToken) {
+    throw new Error("Another booking is being processed for this provider and date. Please retry shortly.");
+  }
+
+  try {
+  // Recheck the provider's calendar while holding the same distributed lock
+  // used by new bookings, so payment confirmations cannot race one another.
   // ✅ FIX (critical): use $and — the previous code had two `$or` keys in one
   // object literal, so the SECOND `$or` silently overwrote the FIRST. The
   // provider filter was being dropped, causing false conflict matches across
@@ -1374,6 +1384,13 @@ export const confirmPaidBooking = async ({
   }).catch((e) => console.error("Booking email failed:", e?.message || e));
 
   return booking;
+  } finally {
+    await BookingDayLock.deleteOne({
+      provider: lockProviderId,
+      dateKey: lockDateKey,
+      token: lockToken,
+    }).catch((lockError) => console.error("Payment confirmation lock release failed:", lockError?.message || lockError));
+  }
 };
 
 // ===========================================================================
