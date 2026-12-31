@@ -1294,6 +1294,7 @@ export const confirmPaidBooking = async ({
       reason: "Slot taken between payment start and confirmation",
     });
     await booking.save();
+    scheduleBookingNotification({ bookingId: booking._id, type: "payment-status", reason: "Payment was received but the appointment slot was no longer available." });
     throw new Error(
       "This slot is no longer available. No booking was created."
     );
