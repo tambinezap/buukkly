@@ -4,7 +4,7 @@ import AppLayout from "../components/AppLayout";
 import { cancelMyBooking, getMyBookings } from "../api/customer";
 
 const dateLabel = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString("en-RW", { dateStyle: "medium" }) : "Date not set";
-const money = (amount, currency = "RWF") => new Intl.NumberFormat("en-RW", { style: "currency", currency: currency.toUpperCase(), maximumFractionDigits: 0 }).format((Number(amount) || 0) / 100);
+const money = (amount, currency = "RWF") => new Intl.NumberFormat("en-RW", { style: "currency", currency: currency.toUpperCase(), maximumFractionDigits: 0 }).format(Number(amount) || 0);
 
 export default function CustomerBookingsPage() {
   const [bookings, setBookings] = useState([]);
@@ -23,7 +23,14 @@ export default function CustomerBookingsPage() {
     } finally { setLoading(false); }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    let active = true;
+    getMyBookings()
+      .then(({ data }) => { if (active) setBookings(data.bookings || []); })
+      .catch((err) => { if (active) setError(err.response?.data?.message || "Could not load your bookings."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const cancel = async (booking) => {
     if (!window.confirm("Cancel this booking?")) return;
