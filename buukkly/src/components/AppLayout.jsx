@@ -9,6 +9,7 @@
 //   { to: "/explore", label: "Marketplace" },
 //   { to: "/my-bookings", label: "My bookings" },
   { to: "/notifications", label: "Notifications" },
+  { to: "/notifications", label: "Notifications" },
 //   { to: "/calendar", label: "Calendar" },
 //   { to: "/", label: "Dashboard" },
 //   { to: "/profile", label: "Profile" },
