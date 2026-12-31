@@ -1,0 +1,43 @@
+name: Phase 4 booking engine checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [phase-3-customer-provider]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: backend
+      - name: Run booking engine tests
+        run: npm test
+        working-directory: backend
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: buukkly/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: buukkly
+      - name: Lint frontend
+        run: npm run lint
+        working-directory: buukkly
+      - name: Build frontend
+        run: npm run build
+        working-directory: buukkly
