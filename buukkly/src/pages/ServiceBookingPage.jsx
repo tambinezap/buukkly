@@ -6,10 +6,10 @@ import { requestPublicBookingOtp,verifyPublicBookingOtp,createPublicBooking } fr
 
 export default function ServiceBookingPage(){
  const {id}=useParams();
- const [service,setService]=useState(null),[date,setDate]=useState(""),[slots,setSlots]=useState([]),[startTime,setStartTime]=useState("");
+ const [service,setService]=useState(null),[date,setDate]=useState(""),[slots,setSlots]=useState([]),[slotsDate,setSlotsDate]=useState(""),[startTime,setStartTime]=useState("");
  const [profile,setProfile]=useState({name:"",email:"",customerPhone:"",notes:""});
  const [emailOtp,setEmailOtp]=useState(""),[otpSent,setOtpSent]=useState(false);
- const [loading,setLoading]=useState(true),[slotsLoading,setSlotsLoading]=useState(false),[saving,setSaving]=useState(false),[sendingOtp,setSendingOtp]=useState(false);
+ const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[sendingOtp,setSendingOtp]=useState(false);
  const [message,setMessage]=useState(""),[error,setError]=useState("");
  useEffect(()=>{
   let alive=true;
@@ -17,7 +17,8 @@ export default function ServiceBookingPage(){
   if(localStorage.getItem("token"))client.get("/auth/me").then(({data})=>{if(alive)setProfile(p=>({...p,name:data.user?.name||"",email:data.user?.email||""}));}).catch(()=>{});
   return()=>{alive=false;};
  },[id]);
- useEffect(()=>{if(!date||!service?._id)return;let alive=true;setSlots([]);setStartTime("");setSlotsLoading(true);setError("");client.get(`/services/${service._id}/slots`,{params:{date}}).then(({data})=>{if(alive)setSlots(data.slots||[]);}).catch(e=>{if(alive){setSlots([]);setError(e.response?.data?.message||"Could not load available times.");}}).finally(()=>{if(alive)setSlotsLoading(false);});return()=>{alive=false;};},[date,service?._id]);
+ useEffect(()=>{if(!date||!service?._id)return;let alive=true;client.get(`/services/${service._id}/slots`,{params:{date}}).then(({data})=>{if(alive){setSlots(data.slots||[]);setSlotsDate(date);setStartTime("");setError("");}}).catch(e=>{if(alive){setSlots([]);setSlotsDate(date);setStartTime("");setError(e.response?.data?.message||"Could not load available times.");}});return()=>{alive=false;};},[date,service?._id]);
+ const slotsLoading=Boolean(date&&service?._id&&slotsDate!==date);
  const sendOtp=async()=>{setError("");setMessage("");if(!profile.email)return setError("Enter your email first.");setSendingOtp(true);try{await requestPublicBookingOtp(profile.email);setOtpSent(true);setMessage("A verification code has been sent to your email.");}catch(e){setError(e.response?.data?.message||"Could not send verification code.");}finally{setSendingOtp(false);}};
  const submit=async(e)=>{e.preventDefault();setError("");setMessage("");if(!startTime)return setError("Choose an available time.");if(!otpSent||!emailOtp.trim())return setError("Request and enter your email verification code.");setSaving(true);try{await verifyPublicBookingOtp({customerEmail:profile.email,emailOtp});const {data}=await createPublicBooking(service.provider.slug,{serviceId:service._id,customerName:profile.name,customerEmail:profile.email,customerPhone:profile.customerPhone,notes:profile.notes,date,startTime,emailOtp});if(data.checkoutUrl){window.location.assign(data.checkoutUrl);return;}setMessage(`Booking confirmed. Reference: ${String(data.booking?._id||"").slice(-8).toUpperCase()}.`);setSlots(prev=>prev.filter(slot=>slot.startTime!==startTime));setStartTime("");setOtpSent(false);setEmailOtp("");}catch(e){setError(e.response?.data?.message||"Booking could not be completed.");}finally{setSaving(false);}};
  if(loading)return <AppLayout><p className="p-10 text-center">Loading service…</p></AppLayout>;
@@ -36,7 +37,7 @@ export default function ServiceBookingPage(){
     {otpSent&&<label className="block text-sm font-medium">Email verification code<input required inputMode="numeric" value={emailOtp} onChange={e=>setEmailOtp(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-3"/></label>}
     <label className="block text-sm font-medium">Phone (optional)<input value={profile.customerPhone} onChange={e=>setProfile({...profile,customerPhone:e.target.value})} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-3"/></label>
     <label className="block text-sm font-medium">Notes (optional)<textarea rows="3" value={profile.notes} onChange={e=>setProfile({...profile,notes:e.target.value})} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-3"/></label>
-    <button disabled={saving||!date||!startTime||!otpSent} className="w-full rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white disabled:opacity-50">{saving?"Confirming booking…":"Confirm booking"}</button>
+    <button disabled={saving||slotsLoading||!date||!startTime||!otpSent} className="w-full rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white disabled:opacity-50">{saving?"Confirming booking…":"Confirm booking"}</button>
    </form><p className="mt-4 text-xs text-slate-500">You can book with or without an account. Sign in with the same email to see bookings in your account. Paid services continue to secure checkout.</p>
   </section>
  </main></AppLayout>;
