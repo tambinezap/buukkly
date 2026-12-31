@@ -128,7 +128,7 @@ const localMinutesToUtcMs = (dateKey, minutes, timezone) => {
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
+    hourCycle: "h23",
   }).formatToParts(new Date(naive));
   const get = (t) => parts.find((p) => p.type === t)?.value;
   const localHour = Number(get("hour") ?? "0");
