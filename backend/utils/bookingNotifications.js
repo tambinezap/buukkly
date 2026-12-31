@@ -505,16 +505,22 @@ const buildSubject = (type, businessName, recipientType) => {
 };
 
 const buildIntro = ({ type, serviceName, recipientType, paymentStatus }) => {
-  if (recipientType === 'provider') {
-    if (type === 'rescheduled') return `A ${serviceName} booking has been rescheduled.`;
-    if (type === 'cancelled') return `A ${serviceName} booking has been cancelled.`;
-    if (type === 'status') return `A ${serviceName} booking status was updated.`;
+  if (recipientType === "provider") {
+    if (type === "created") return `A new ${serviceName} booking has been received.`;
+    if (type === "confirmed") return `A ${serviceName} booking has been confirmed.`;
+    if (type === "rescheduled") return `A ${serviceName} booking has been rescheduled.`;
+    if (type === "cancelled") return `A ${serviceName} booking has been cancelled.`;
+    if (type === "payment") return `The payment status for a ${serviceName} booking changed to ${paymentStatus}.`;
+    if (type === "status") return `A ${serviceName} booking status was updated.`;
     return `You received a new ${serviceName} booking.`;
   }
 
-  if (type === 'rescheduled') return `Your ${serviceName} booking has been rescheduled.`;
-  if (type === 'cancelled') return `Your ${serviceName} booking has been cancelled.`;
-  if (type === 'status') return `Your ${serviceName} booking was updated.`;
+  if (type === "created") return `We received your ${serviceName} booking request.`;
+  if (type === "confirmed") return `Your ${serviceName} booking is confirmed.`;
+  if (type === "rescheduled") return `Your ${serviceName} booking has been rescheduled.`;
+  if (type === "cancelled") return `Your ${serviceName} booking has been cancelled.`;
+  if (type === "payment") return `The payment status for your ${serviceName} booking changed to ${paymentStatus}.`;
+  if (type === "status") return `Your ${serviceName} booking was updated.`;
   return `Your ${serviceName} booking is confirmed.`;
 };
 
