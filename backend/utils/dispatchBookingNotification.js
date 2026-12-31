@@ -44,7 +44,10 @@ export const dispatchBookingNotification = async ({ bookingId, type, reason = ""
     metadata: { bookingId: String(booking._id), status: booking.status, paymentStatus: booking.paymentStatus, audience: "provider" },
   });
 
-  if (records.length) await Notification.insertMany(records, { ordered: false });
+  if (records.length) {
+    try { await Notification.insertMany(records, { ordered: false }); }
+    catch (error) { console.error("[notifications] in-app persistence failed:", error?.message || error); }
+  }
 
   const emailType = ({
     "booking-created": "created",

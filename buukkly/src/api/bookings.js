@@ -139,3 +139,6 @@ export const cancelBookingAsCustomer = (
     email,
     reason,
   });
+/** PATCH /api/bookings/:id/reschedule — provider changes the appointment time. */
+export const rescheduleBooking = (bookingId, { date, startTime, reason = "" }) =>
+  client.patch(`/bookings/${encodeSegment(bookingId)}/reschedule`, { date, startTime, reason });

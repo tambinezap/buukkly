@@ -123,7 +123,7 @@
 //   return `Your booking with ${businessName} is confirmed`;
 // };
 
-// const buildIntro = ({ type, serviceName, recipientType }) => {
+// const buildIntro = ({ type, serviceName, recipientType, paymentStatus }) => {
 //   if (recipientType === 'provider') {
 //     if (type === 'created') return `A new ${serviceName} booking has been received.`;
     if (type === 'confirmed') return `A ${serviceName} booking has been confirmed.`;
@@ -260,7 +260,7 @@
 //   const bookingStatus = String(booking.status || '').replace('_', ' ');
 //   const paymentStatus = String(booking.paymentStatus || 'not_required').replace('_', ' ');
 //   const amount = formatMoney(booking.amount || 0, booking.currency || 'inr');
-//   const intro = buildIntro({ type, serviceName, recipientType });
+//   const intro = buildIntro({ type, serviceName, recipientType, paymentStatus });
 //   const subject = buildSubject(type, businessName, recipientType);
 //   const title = type === 'payment' ? 'Payment status update' : type === 'created' ? 'Booking received' : type === 'rescheduled' ? 'Booking rescheduled' : type === 'cancelled' ? 'Booking cancelled' : recipientType === 'provider' ? 'Booking update' : 'Booking confirmation';
 
