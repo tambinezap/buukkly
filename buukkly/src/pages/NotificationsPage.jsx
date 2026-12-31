@@ -55,7 +55,23 @@ export default function NotificationsPage() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    getNotifications(100)
+      .then(({ data }) => {
+        if (!active) return;
+        setItems(Array.isArray(data.notifications) ? data.notifications : []);
+        setUnreadCount(Number(data.unreadCount || 0));
+        setError("");
+      })
+      .catch(() => {
+        if (active) setError("We couldn't load your notifications. Check your connection and try again.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   const visibleItems = useMemo(
     () => filter === "unread" ? items.filter((item) => !item.readAt) : items,

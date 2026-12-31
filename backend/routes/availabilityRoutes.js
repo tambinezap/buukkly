@@ -7,6 +7,8 @@ import {
   upsertOverride,
   listOverrides,
   deleteOverride,
+  createAvailabilityReservation,
+  deleteAvailabilityReservation,
 } from "../controllers/availabilityController.js";
 
 const router = Router();
@@ -26,5 +28,8 @@ router.delete(
   auth,
   deleteOverride
 );
+
+router.post("/services/:id/availability/reservations", auth, createAvailabilityReservation);
+router.delete("/services/:id/availability/reservations", auth, deleteAvailabilityReservation);
 
 export default router;
