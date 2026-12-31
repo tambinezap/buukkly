@@ -1,5 +1,7 @@
 
 import mongoose from "mongoose";
+import { randomUUID } from "crypto";
+import BookingDayLock from "../models/BookingDayLock.js";
 import { Booking, BOOKING_ACTIVE_STATUSES } from "../models/Booking.js";
 import Service from "../models/Service.js";
 import {
@@ -10,6 +12,7 @@ import {
   dayOfWeekFor,
   formatMinutes,
   fromDateKey,
+  parseHHMM,
   isWithinBookingWindow,
 } from "../utils/time.js";
 import { buildSlots, applyBuffers, overlapsAny } from "../utils/overlap.js";
@@ -37,6 +40,26 @@ const PLATFORM_FEE_PCT = Math.max(
   0,
   Math.min(100, Number(process.env.PLATFORM_FEE_PCT || 0))
 );
+
+const acquireProviderDayLock = async (provider, dateKey) => {
+  const now = new Date();
+  const token = randomUUID();
+  const existing = await BookingDayLock.findOneAndUpdate(
+    { provider, dateKey, leaseUntil: { $lte: now } },
+    { $set: { token, leaseUntil: new Date(now.getTime() + 120_000) } },
+    { new: true }
+  );
+  if (existing) return token;
+  try {
+    await BookingDayLock.create({
+      provider, dateKey, token, leaseUntil: new Date(now.getTime() + 120_000),
+    });
+    return token;
+  } catch (error) {
+    if (error?.code === 11000) return null;
+    throw error;
+  }
+};
 
 const computePayout = (amountMinor) => {
   const fee = Math.round((amountMinor * PLATFORM_FEE_PCT) / 100);
@@ -128,7 +151,7 @@ const localMinutesToUtcMs = (dateKey, minutes, timezone) => {
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
+    hourCycle: "h23",
   }).formatToParts(new Date(naive));
   const get = (t) => parts.find((p) => p.type === t)?.value;
   const localHour = Number(get("hour") ?? "0");
@@ -248,16 +271,30 @@ export const getSlots = async (req, res) => {
       return res.json({ date: String(date), slots: [], reason: "closed" });
     }
 
-    const bookings = await loadOccupyingBookings(service._id, String(date));
+    // Availability is provider-wide: a booking for another service by the
+    // same provider must also block overlapping time.
+    const bookings = await Booking.find({
+      $and: [
+        { $or: [{ provider: service.owner }, { userId: service.owner }] },
+        { $or: [{ dateKey: String(date) }, { date: String(date) }] },
+        {
+          $or: [
+            { status: { $in: ["pending", "confirmed", "completed"] } },
+            {
+              status: "pending_payment",
+              createdAt: { $gte: new Date(Date.now() - 30 * 60 * 1000) },
+            },
+          ],
+        },
+      ],
+    }).populate("service", "timing").select("startMinute endMinute startTime endTime status service");
 
     const bufferedBookings = bookings
-      .map((b) =>
-        applyBuffers(
-          { start: b.startMinute, end: b.endMinute },
-          service.timing.bufferBeforeMinutes,
-          service.timing.bufferAfterMinutes
-        )
-      )
+      .map((b) => applyBuffers(
+        { start: Number.isInteger(b.startMinute) ? b.startMinute : parseHHMM(b.startTime), end: Number.isInteger(b.endMinute) ? b.endMinute : parseHHMM(b.endTime) },
+        Number(b.service?.timing?.bufferBeforeMinutes || 0),
+        Number(b.service?.timing?.bufferAfterMinutes || 0)
+      ))
       .filter(Boolean);
 
     const rawSlots = buildSlots({
@@ -266,6 +303,13 @@ export const getSlots = async (req, res) => {
       durationMinutes: service.timing.durationMinutes,
       slotMinutes: windows.availability.slotMinutes,
       booked: bufferedBookings,
+    }).filter((slot) => {
+      const candidate = applyBuffers(
+        { start: slot.start, end: slot.end },
+        Number(service.timing.bufferBeforeMinutes || 0),
+        Number(service.timing.bufferAfterMinutes || 0)
+      );
+      return candidate && !overlapsAny(candidate, bufferedBookings);
     });
 
     const now = Date.now();
@@ -604,7 +648,7 @@ export const updateBookingStatus = async (req, res) => {
       return res.status(400).json({ message: "Invalid status" });
     }
 
-    const booking = await Booking.findById(id);
+    const booking = await Booking.findById(id).populate("service", "timing");
     if (!booking) return res.status(404).json({ message: "Booking not found" });
 
     const userId = getUserId(req);
@@ -626,6 +670,53 @@ export const updateBookingStatus = async (req, res) => {
       return res.status(400).json({
         message: `Cannot transition ${booking.status} → ${status}`,
       });
+    }
+
+    if (status === "confirmed" && booking.status !== "confirmed") {
+      const dateKey = booking.dateKey || booking.date;
+      const providerId = booking.provider || booking.userId;
+      const lockToken = await acquireProviderDayLock(providerId, dateKey);
+      if (!lockToken) {
+        return res.status(409).json({ message: "Another booking is being processed for this provider and date. Retry shortly." });
+      }
+      res.on("finish", () => {
+        BookingDayLock.deleteOne({ provider: providerId, dateKey, token: lockToken })
+          .catch((lockError) => console.error("Provider confirmation lock release failed:", lockError?.message || lockError));
+      });
+
+      const occupying = await Booking.find({
+        _id: { $ne: booking._id },
+        $and: [
+          { $or: [{ provider: providerId }, { userId: providerId }] },
+          { $or: [{ dateKey }, { date: dateKey }] },
+          {
+            $or: [
+              { status: { $in: ["pending", "confirmed", "completed"] } },
+              { status: "pending_payment", createdAt: { $gte: new Date(Date.now() - 30 * 60 * 1000) } },
+            ],
+          },
+        ],
+      }).populate("service", "timing").select("startMinute endMinute startTime endTime service");
+
+      const candidate = applyBuffers(
+        {
+          start: Number.isInteger(booking.startMinute) ? booking.startMinute : parseHHMM(booking.startTime),
+          end: Number.isInteger(booking.endMinute) ? booking.endMinute : parseHHMM(booking.endTime),
+        },
+        Number(booking.service?.timing?.bufferBeforeMinutes || 0),
+        Number(booking.service?.timing?.bufferAfterMinutes || 0)
+      );
+      const blocked = occupying.map((item) => applyBuffers(
+        {
+          start: Number.isInteger(item.startMinute) ? item.startMinute : parseHHMM(item.startTime),
+          end: Number.isInteger(item.endMinute) ? item.endMinute : parseHHMM(item.endTime),
+        },
+        Number(item.service?.timing?.bufferBeforeMinutes || 0),
+        Number(item.service?.timing?.bufferAfterMinutes || 0)
+      )).filter(Boolean);
+      if (!candidate || overlapsAny(candidate, blocked)) {
+        return res.status(409).json({ message: "This appointment overlaps another provider booking." });
+      }
     }
 
     const prev = booking.status;
