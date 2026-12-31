@@ -6,7 +6,9 @@
 // import { appLayoutStyles as s } from "../assets/dummyStyles";
 
 // const navItems = [
-//   { to: "/", label: "Dashboard" },
+//   { to: "/explore", label: "Marketplace" },
+  { to: "/my-bookings", label: "My bookings" },
+  { to: "/", label: "Dashboard" },
 //   { to: "/profile", label: "Profile" },
 //   { to: "/services", label: "Services" },
 //   { to: "/availability", label: "Availability" },
