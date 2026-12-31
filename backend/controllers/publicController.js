@@ -649,6 +649,11 @@
 //   }
 // };
 import mongoose from "mongoose";
+import { randomUUID } from "crypto";
+import BookingDayLock from "../models/BookingDayLock.js";
+import { ServiceAvailability, ServiceAvailabilityOverride } from "../models/Availability.js";
+import { dayOfWeekFor, fromDateKey, isWithinBookingWindow } from "../utils/time.js";
+import { buildSlots, applyBuffers, overlapsAny } from "../utils/overlap.js";
 import Booking from "../models/Booking.js";
 import Service from "../models/Service.js";
 import User from "../models/User.js";
@@ -684,6 +689,39 @@ const isValidDateString = (s) => {
   if (Number.isNaN(d.getTime())) return false;
   // Round-trip: rejects "2026-02-31" which JS rolls over to March
   return d.toISOString().slice(0, 10) === String(s);
+};
+
+const localMinutesToUtcMs = (dateKey, minutes, timezone) => {
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  const naive = Date.parse(`${dateKey}T${String(hour).padStart(2,"0")}:${String(minute).padStart(2,"0")}:00.000Z`);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(naive));
+  const get = (type) => parts.find((part) => part.type === type)?.value;
+  const offsetMinutes = Number(get("hour") || 0) * 60 + Number(get("minute") || 0) - minutes;
+  return naive - offsetMinutes * 60_000;
+};
+
+const acquireBookingDayLock = async (provider, dateKey) => {
+  const now = new Date();
+  const token = randomUUID();
+  const existing = await BookingDayLock.findOneAndUpdate(
+    { provider, dateKey, leaseUntil: { $lte: now } },
+    { $set: { token, leaseUntil: new Date(now.getTime() + 120_000) } },
+    { new: true }
+  );
+  if (existing) return token;
+  try {
+    await BookingDayLock.create({
+      provider, dateKey, token, leaseUntil: new Date(now.getTime() + 120_000),
+    });
+    return token;
+  } catch (error) {
+    if (error?.code === 11000) return null;
+    throw error;
+  }
 };
 
 const isValidTimeString = (s) => {
@@ -901,6 +939,17 @@ export const createPublicBooking = async (req, res) => {
       return res.status(404).json({ message: "Service not found" });
     }
 
+    // Serialize all bookings for this provider/date so simultaneous requests
+    // cannot both pass the availability check before either writes a booking.
+    const dayLockToken = await acquireBookingDayLock(business._id, String(date));
+    if (!dayLockToken) {
+      return res.status(409).json({ message: "Another booking is being placed for this provider and date. Please retry shortly." });
+    }
+    res.on("finish", () => {
+      BookingDayLock.deleteOne({ provider: business._id, dateKey: String(date), token: dayLockToken })
+        .catch((lockError) => console.error("Booking lock release failed:", lockError?.message || lockError));
+    });
+
     const durationMinutes = service.timing?.durationMinutes;
     if (!Number.isInteger(durationMinutes) || durationMinutes <= 0) {
       return res
@@ -914,21 +963,65 @@ export const createPublicBooking = async (req, res) => {
         .json({ message: "Booking would run past midnight" });
     }
 
-    // ---- Slot conflict pre-check ----
-    const occupying = await findActiveSlotBookings({
-      providerId: business._id,
-      dateKey: String(date),
+    // ---- Enforce provider availability and booking window ----
+    const availability = await ServiceAvailability.findOne({ service: service._id });
+    if (!availability) {
+      return res.status(409).json({ message: "This service has no availability configured yet." });
+    }
+    const timezone = availability.timezone || business.timezone || "Africa/Kigali";
+    const dayOfWeek = dayOfWeekFor(String(date), timezone);
+    const override = await ServiceAvailabilityOverride.findOne({
+      service: service._id,
+      date: fromDateKey(String(date)),
     });
-    if (
-      hasSlotConflict({
-        candidateStartMinute: startMinute,
-        candidateEndMinute: endMinute,
-        bookings: occupying,
-      })
-    ) {
-      return res
-        .status(409)
-        .json({ message: "That slot is no longer available" });
+    const weeklyDay = availability.weekly.find((day) => day.dayOfWeek === dayOfWeek);
+    const ranges = override ? (override.isClosed ? [] : override.ranges || []) : (weeklyDay?.isOpen ? weeklyDay.ranges || [] : []);
+    const breaks = override ? (override.isClosed ? [] : override.breaks || []) : (weeklyDay?.isOpen ? weeklyDay.breaks || [] : []);
+    if (!ranges.length) {
+      return res.status(409).json({ message: "The provider is not accepting bookings on this date." });
+    }
+    const slotMinutes = Number(availability.slotMinutes || 15);
+    const validStarts = buildSlots({ ranges, breaks, durationMinutes, slotMinutes });
+    if (!validStarts.some((slot) => slot.start === startMinute)) {
+      return res.status(409).json({ message: "That time is outside the provider's available booking slots." });
+    }
+    const startMs = localMinutesToUtcMs(String(date), startMinute, timezone);
+    if (!isWithinBookingWindow({
+      startMs,
+      minNoticeMinutes: availability.minNoticeMinutes,
+      maxAdvanceDays: availability.maxAdvanceDays,
+    })) {
+      return res.status(409).json({ message: "That time is outside the provider's booking window." });
+    }
+
+    // Check every active appointment for this provider, not only this service.
+    const occupying = await Booking.find({
+      $and: [
+        { $or: [{ provider: business._id }, { userId: business._id }] },
+        { $or: [{ dateKey: String(date) }, { date: String(date) }] },
+        {
+          $or: [
+            { status: { $in: ["pending", "confirmed", "completed"] } },
+            { status: "pending_payment", createdAt: { $gte: new Date(Date.now() - 30 * 60 * 1000) } },
+          ],
+        },
+      ],
+    }).populate("service", "timing").select("startMinute endMinute startTime endTime service");
+    const candidate = applyBuffers(
+      { start: startMinute, end: endMinute },
+      Number(service.timing?.bufferBeforeMinutes || 0),
+      Number(service.timing?.bufferAfterMinutes || 0)
+    );
+    const blocked = occupying.map((item) => applyBuffers(
+      {
+        start: Number.isInteger(item.startMinute) ? item.startMinute : parseHHMM(item.startTime),
+        end: Number.isInteger(item.endMinute) ? item.endMinute : parseHHMM(item.endTime),
+      },
+      Number(item.service?.timing?.bufferBeforeMinutes || 0),
+      Number(item.service?.timing?.bufferAfterMinutes || 0)
+    )).filter(Boolean);
+    if (!candidate || overlapsAny(candidate, blocked)) {
+      return res.status(409).json({ message: "That slot is no longer available. Please choose another time." });
     }
 
     // ---- OTP: verify WITHOUT consuming yet (fix #4) ----
@@ -980,7 +1073,7 @@ export const createPublicBooking = async (req, res) => {
         customerName,
         customerEmail: normalizedEmail,
         notes,
-        timezone: business.timezone || "Africa/Kigali",
+        timezone,
       },
     });
 
@@ -992,6 +1085,7 @@ export const createPublicBooking = async (req, res) => {
       booking = await Booking.create({
         service: service._id,
         serviceId: service._id,
+        availability: availability._id,
         provider: business._id,
         userId: business._id,
 
@@ -1001,7 +1095,7 @@ export const createPublicBooking = async (req, res) => {
         endMinute,
         startTime: String(startTime),
         endTime: endTimeStr,
-        timezone: business.timezone || "Africa/Kigali",
+        timezone,
 
         customerName: String(customerName).trim(),
         customerEmail: normalizedEmail,
@@ -1162,6 +1256,16 @@ export const confirmPaidBooking = async ({
     return booking;
   }
 
+  const lockDateKey = booking.dateKey || booking.date;
+  const lockProviderId = booking.provider || booking.userId;
+  const lockToken = await acquireBookingDayLock(lockProviderId, lockDateKey);
+  if (!lockToken) {
+    throw new Error("Another booking is being processed for this provider and date. Please retry shortly.");
+  }
+
+  try {
+  // Recheck the provider's calendar while holding the same distributed lock
+  // used by new bookings, so payment confirmations cannot race one another.
   // ✅ FIX (critical): use $and — the previous code had two `$or` keys in one
   // object literal, so the SECOND `$or` silently overwrote the FIRST. The
   // provider filter was being dropped, causing false conflict matches across
@@ -1169,25 +1273,35 @@ export const confirmPaidBooking = async ({
   const conflicts = await Booking.find({
     _id: { $ne: booking._id },
     $and: [
-      {
-        $or: [{ provider: booking.provider }, { userId: booking.userId }],
-      },
+      { $or: [{ provider: booking.provider }, { userId: booking.userId }] },
+      { $or: [{ dateKey: booking.dateKey }, { date: booking.date }] },
       {
         $or: [
-          { dateKey: booking.dateKey, status: "confirmed" },
-          { date: booking.date, status: "confirmed" },
+          { status: { $in: ["pending", "confirmed", "completed"] } },
+          { status: "pending_payment", createdAt: { $gte: new Date(Date.now() - 30 * 60 * 1000) } },
         ],
       },
     ],
-  }).select("startMinute endMinute startTime endTime");
+  }).populate("service", "timing").select("startMinute endMinute startTime endTime service");
 
-  if (
-    hasSlotConflict({
-      candidateStartMinute: booking.startMinute ?? parseHHMM(booking.startTime),
-      candidateEndMinute: booking.endMinute ?? parseHHMM(booking.endTime),
-      bookings: conflicts,
-    })
-  ) {
+  const candidate = applyBuffers(
+    {
+      start: booking.startMinute ?? parseHHMM(booking.startTime),
+      end: booking.endMinute ?? parseHHMM(booking.endTime),
+    },
+    Number(service.timing?.bufferBeforeMinutes || 0),
+    Number(service.timing?.bufferAfterMinutes || 0)
+  );
+  const blocked = conflicts.map((item) => applyBuffers(
+    {
+      start: Number.isInteger(item.startMinute) ? item.startMinute : parseHHMM(item.startTime),
+      end: Number.isInteger(item.endMinute) ? item.endMinute : parseHHMM(item.endTime),
+    },
+    Number(item.service?.timing?.bufferBeforeMinutes || 0),
+    Number(item.service?.timing?.bufferAfterMinutes || 0)
+  )).filter(Boolean);
+
+  if (!candidate || overlapsAny(candidate, blocked)) {
     const prev = booking.status;
     booking.status = "payment_failed";
     booking.paymentStatus = "failed";
@@ -1270,6 +1384,13 @@ export const confirmPaidBooking = async ({
   }).catch((e) => console.error("Booking email failed:", e?.message || e));
 
   return booking;
+  } finally {
+    await BookingDayLock.deleteOne({
+      provider: lockProviderId,
+      dateKey: lockDateKey,
+      token: lockToken,
+    }).catch((lockError) => console.error("Payment confirmation lock release failed:", lockError?.message || lockError));
+  }
 };
 
 // ===========================================================================
