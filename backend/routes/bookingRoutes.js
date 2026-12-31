@@ -2,7 +2,6 @@ import { Router } from "express";
 import auth from "../middleware/auth.js";
 import {
   getSlots,
-  createBooking,
   listProviderBookings,
   lookupBooking,
   updateBookingStatus,
@@ -13,7 +12,6 @@ const router = Router();
 
 // ---- Public: availability lookup & guest booking ----
 router.get("/services/:id/slots", getSlots);
-router.post("/services/:id/bookings", createBooking);
 router.get("/bookings/lookup", lookupBooking);
 router.post("/bookings/:id/cancel", cancelBookingAsCustomer);
 
