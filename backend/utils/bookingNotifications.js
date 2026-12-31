@@ -106,18 +106,18 @@
 // const buildSubject = (type, businessName, recipientType) => {
 //   if (recipientType === 'provider') {
 //     if (type === 'created') return `New booking received: ${businessName}`;
-    if (type === 'confirmed') return `Booking confirmed: ${businessName}`;
-    if (type === 'payment') return `Payment status updated: ${businessName}`;
-    if (type === 'rescheduled') return `Booking rescheduled: ${businessName}`;
+    // if (type === 'confirmed') return `Booking confirmed: ${businessName}`;
+    // if (type === 'payment') return `Payment status updated: ${businessName}`;
+    // if (type === 'rescheduled') return `Booking rescheduled: ${businessName}`;
 //     if (type === 'cancelled') return `Booking cancelled: ${businessName}`;
 //     if (type === 'status') return `Booking status updated: ${businessName}`;
 //     return `New booking received: ${businessName}`;
 //   }
 
 //   if (type === 'created') return `We received your booking with ${businessName}`;
-  if (type === 'confirmed') return `Your booking with ${businessName} is confirmed`;
-  if (type === 'payment') return `Payment update for your booking with ${businessName}`;
-  if (type === 'rescheduled') return `Your booking with ${businessName} was rescheduled`;
+  // if (type === 'confirmed') return `Your booking with ${businessName} is confirmed`;
+  // if (type === 'payment') return `Payment update for your booking with ${businessName}`;
+  // if (type === 'rescheduled') return `Your booking with ${businessName} was rescheduled`;
 //   if (type === 'cancelled') return `Your booking with ${businessName} was cancelled`;
 //   if (type === 'status') return `Your booking with ${businessName} was updated`;
 //   return `Your booking with ${businessName} is confirmed`;
@@ -126,18 +126,18 @@
 // const buildIntro = ({ type, serviceName, recipientType, paymentStatus }) => {
 //   if (recipientType === 'provider') {
 //     if (type === 'created') return `A new ${serviceName} booking has been received.`;
-    if (type === 'confirmed') return `A ${serviceName} booking has been confirmed.`;
-    if (type === 'payment') return `The payment status for a ${serviceName} booking changed to ${paymentStatus}.`;
-    if (type === 'rescheduled') return `A ${serviceName} booking has been rescheduled.`;
+    // if (type === 'confirmed') return `A ${serviceName} booking has been confirmed.`;
+    // if (type === 'payment') return `The payment status for a ${serviceName} booking changed to ${paymentStatus}.`;
+    // if (type === 'rescheduled') return `A ${serviceName} booking has been rescheduled.`;
 //     if (type === 'cancelled') return `A ${serviceName} booking has been cancelled.`;
 //     if (type === 'status') return `A ${serviceName} booking status was updated.`;
 //     return `You received a new ${serviceName} booking.`;
 //   }
 
 //   if (type === 'created') return `We received your ${serviceName} booking request.`;
-  if (type === 'confirmed') return `Your ${serviceName} booking is confirmed.`;
-  if (type === 'payment') return `The payment status for your ${serviceName} booking changed to ${paymentStatus}.`;
-  if (type === 'rescheduled') return `Your ${serviceName} booking has been rescheduled.`;
+  // if (type === 'confirmed') return `Your ${serviceName} booking is confirmed.`;
+  // if (type === 'payment') return `The payment status for your ${serviceName} booking changed to ${paymentStatus}.`;
+  // if (type === 'rescheduled') return `Your ${serviceName} booking has been rescheduled.`;
 //   if (type === 'cancelled') return `Your ${serviceName} booking has been cancelled.`;
 //   if (type === 'status') return `Your ${serviceName} booking was updated.`;
 //   return `Your ${serviceName} booking is confirmed.`;
@@ -281,7 +281,7 @@
 //     '',
 //     ...rows.map((row) => `${row.label}: ${row.value}`),
 //     booking.notes ? `Notes: ${booking.notes}` : '',
-    booking.notificationReason ? `Reason: ${booking.notificationReason}` : '',
+    // booking.notificationReason ? `Reason: ${booking.notificationReason}` : '',
 //     booking.customerCalendarUrl ? `Calendar link: ${booking.customerCalendarUrl}` : '',
 //     '',
 //     recipientType === 'provider'
