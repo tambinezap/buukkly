@@ -4,7 +4,7 @@ import AppLayout from "../components/AppLayout";
 import client from "../api/client";
 
 const money = (amount, currency = "RWF") =>
-  new Intl.NumberFormat("en-RW", { style: "currency", currency, maximumFractionDigits: 0 }).format((Number(amount) || 0) / 100);
+  new Intl.NumberFormat("en-RW", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(amount) || 0);
 
 export default function ExploreServicesPage() {
   const [query, setQuery] = useState("");
