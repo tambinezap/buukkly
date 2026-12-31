@@ -38,7 +38,8 @@ export const toDateKey = (d) => {
 export const fromDateKey = (key) => {
   if (typeof key !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
   const dt = new Date(`${key}T00:00:00.000Z`);
-  return isNaN(dt.getTime()) ? null : dt;
+  if (isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== key) return null;
+  return dt;
 };
 
 // Day-of-week (0=Sun … 6=Sat) for a calendar date in a given IANA timezone.

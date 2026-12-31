@@ -7,8 +7,8 @@
 
 // const navItems = [
 //   { to: "/explore", label: "Marketplace" },
-  { to: "/my-bookings", label: "My bookings" },
-  { to: "/", label: "Dashboard" },
+//   { to: "/my-bookings", label: "My bookings" },
+//   { to: "/", label: "Dashboard" },
 //   { to: "/profile", label: "Profile" },
 //   { to: "/services", label: "Services" },
 //   { to: "/availability", label: "Availability" },
