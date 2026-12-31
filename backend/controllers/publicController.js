@@ -1095,7 +1095,7 @@ export const createPublicBooking = async (req, res) => {
         endMinute,
         startTime: String(startTime),
         endTime: endTimeStr,
-        timezone: business.timezone || "Africa/Kigali",
+        timezone,
 
         customerName: String(customerName).trim(),
         customerEmail: normalizedEmail,
