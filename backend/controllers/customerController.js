@@ -44,6 +44,9 @@ export const cancelOwnBooking = async (req, res) => {
       customerEmail: user.email.toLowerCase(),
     });
     if (!booking) return res.status(404).json({ message: "Booking not found" });
+    if (booking.status === "pending_payment") {
+      return res.status(409).json({ message: "Payment is still being processed. Check your payment status before cancelling." });
+    }
     if (["cancelled", "completed", "no_show"].includes(booking.status)) {
       return res.status(400).json({ message: `Booking is already ${booking.status}` });
     }
