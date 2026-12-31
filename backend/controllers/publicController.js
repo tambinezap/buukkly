@@ -1073,7 +1073,7 @@ export const createPublicBooking = async (req, res) => {
         customerName,
         customerEmail: normalizedEmail,
         notes,
-        timezone: business.timezone || "Africa/Kigali",
+        timezone,
       },
     });
 
@@ -1085,6 +1085,7 @@ export const createPublicBooking = async (req, res) => {
       booking = await Booking.create({
         service: service._id,
         serviceId: service._id,
+        availability: availability._id,
         provider: business._id,
         userId: business._id,
 
