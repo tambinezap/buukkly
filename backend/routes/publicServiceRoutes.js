@@ -1,15 +1,9 @@
 import { Router } from "express";
-import {
-  listPublicServices,
-  getPublicService,
-} from "../controllers/publicServiceController.js";
+import { listPublicServices, getPublicService } from "../controllers/publicServiceController.js";
+import { listPublicCategories } from "../controllers/publicCategoryController.js";
 
 const router = Router();
-
-// Public — no auth. Browse all active services across all providers.
+router.get("/categories", listPublicCategories);
 router.get("/services", listPublicServices);
-
-// Public — no auth. View one service by id (no provider slug needed).
 router.get("/services/:id", getPublicService);
-
 export default router;

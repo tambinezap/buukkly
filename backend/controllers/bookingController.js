@@ -615,7 +615,7 @@ export const updateBookingStatus = async (req, res) => {
 
     const transitions = {
       pending: ["confirmed", "cancelled", "no_show", "pending_payment"],
-      pending_payment: ["confirmed", "payment_failed", "cancelled"],
+      pending_payment: [],
       payment_failed: ["pending_payment", "cancelled"],
       confirmed: ["completed", "cancelled", "no_show"],
       completed: [],
