@@ -351,26 +351,10 @@ export const ServiceAvailabilityOverride =
 // Utility: build a default weekly schedule (Mon–Fri 09:00–17:00, Sat 10:00–14:00)
 // =============================================================================
 
-export const buildDefaultWeekly = () => {
-  const closed = { isOpen: false, ranges: [], breaks: [] };
-  const weekday = {
+export const buildDefaultWeekly = () =>
+  Array.from({ length: 7 }, (_, dayOfWeek) => ({
+    dayOfWeek,
     isOpen: true,
-    ranges: [{ start: 9 * 60, end: 17 * 60 }],
-    breaks: [{ start: 12 * 60, end: 13 * 60, label: "Lunch" }],
-  };
-  const saturday = {
-    isOpen: true,
-    ranges: [{ start: 10 * 60, end: 14 * 60 }],
+    ranges: [{ start: 0, end: 1440 }],
     breaks: [],
-  };
-
-  return [
-    { dayOfWeek: 0, ...closed },   // Sun
-    { dayOfWeek: 1, ...weekday },  // Mon
-    { dayOfWeek: 2, ...weekday },  // Tue
-    { dayOfWeek: 3, ...weekday },  // Wed
-    { dayOfWeek: 4, ...weekday },  // Thu
-    { dayOfWeek: 5, ...weekday },  // Fri
-    { dayOfWeek: 6, ...saturday }, // Sat
-  ];
-};
+  }));
